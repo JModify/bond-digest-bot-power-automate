@@ -187,7 +187,8 @@
                           "file": "@parameters('WorkbookId')",
                           "scriptId": "@parameters('StateScriptId')",
                           "ScriptParameters/postId": "@items('For_each_post')?['id']",
-                          "ScriptParameters/recordProcessed": false
+                          "ScriptParameters/recordProcessed": false,
+                          "ScriptParameters/recordFormatFailed": false
                         },
                         "retryPolicy": {
                           "type": "none"
@@ -316,7 +317,8 @@
                               "file": "@parameters('WorkbookId')",
                               "scriptId": "@parameters('StateScriptId')",
                               "ScriptParameters/postId": "@items('For_each_post')?['id']",
-                              "ScriptParameters/recordProcessed": true
+                              "ScriptParameters/recordProcessed": true,
+                              "ScriptParameters/recordFormatFailed": false
                             },
                             "retryPolicy": {
                               "type": "none"

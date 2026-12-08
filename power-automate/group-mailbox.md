@@ -141,7 +141,9 @@ Add a parallel branch directly below `Format_digest`. Add **Excel Online (Busine
 | `recordProcessed` | **fx** `false` or **No** |
 | `recordFormatFailed` | **fx** `true` or **Yes** |
 
-Save the flow. **Formatting failed** in **Digest Bot Log** means Outlook never received a send request and the same run can be resubmitted. A **Pending** post stays reserved when the send result is uncertain. If an existing Excel card is missing the `recordFormatFailed` input after a script update, reselect the script or re-add the card to refresh its inputs. [Office Script parameters](https://learn.microsoft.com/en-us/office/dev/scripts/develop/power-automate-parameters-returns)
+Set both Boolean inputs explicitly on every card that runs **Track Digest Bot Group Posts** so Power Automate can validate the flow. If the `recordFormatFailed` input is missing after a script update, reselect the script or re-add the card to refresh its inputs. [Office Script parameters](https://learn.microsoft.com/en-us/office/dev/scripts/develop/power-automate-parameters-returns)
+
+Save the flow. **Formatting failed** in **Digest Bot Log** means Outlook never received a send request and the same run can be resubmitted. A **Pending** post stays reserved when the send result is uncertain.
 
 ## 6. Test the switch to the group
 

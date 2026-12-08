@@ -190,6 +190,7 @@ test("the group flow sends formatted digests from Bond Staff News to the origina
   assert.deepEqual(Claim_post.runAfter, {});
   assert.deepEqual(If_claimed.runAfter, { Claim_post: ["Succeeded"] });
   assert.equal(Claim_post.inputs.parameters["ScriptParameters/recordProcessed"], false);
+  assert.equal(Claim_post.inputs.parameters["ScriptParameters/recordFormatFailed"], false);
   assert.deepEqual(If_claimed.expression.and[0].equals, ["@body('Claim_post')?['result']", true]);
   assert.deepEqual(Object.keys(If_claimed.else.actions), []);
   assert.deepEqual(Format_digest.runAfter, {});
@@ -219,6 +220,7 @@ test("the group flow sends formatted digests from Bond Staff News to the origina
   assert.equal(Send_draft.inputs.parameters.messageId, "@body('Create_draft')?['id']");
   assert.deepEqual(Record_processed.runAfter, { Send_draft: ["Succeeded"] });
   assert.equal(Record_processed.inputs.parameters["ScriptParameters/recordProcessed"], true);
+  assert.equal(Record_processed.inputs.parameters["ScriptParameters/recordFormatFailed"], false);
   assert.equal(
     Record_processed.inputs.parameters["ScriptParameters/postId"],
     Claim_post.inputs.parameters["ScriptParameters/postId"],
