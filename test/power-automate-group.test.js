@@ -92,6 +92,27 @@ test("requires an existing claim to finish processing and preserves unrelated wo
   assert.equal(rows.length, 2);
 });
 
+test("allows a new claim after a formatting failure without reopening a sent post", () => {
+  const { rows, workbook } = workbookFixture();
+  const post = "formatting-failed-once";
+
+  assert.equal(track(workbook, post, false), true);
+  assert.equal(track(workbook, post, false, true), true);
+  assert.equal(rows[1][1], "Formatting failed");
+  const failedAt = rows[1][2];
+  assert.equal(track(workbook, post, false, true), true);
+  assert.equal(rows[1][2], failedAt);
+
+  assert.equal(track(workbook, post, false), true);
+  assert.equal(rows[1][1], "Pending");
+  assert.equal(track(workbook, post, false), false);
+  assert.equal(track(workbook, post, true), true);
+  assert.equal(track(workbook, post, false, true), false);
+  assert.equal(track(workbook, post, false), false);
+  assert.equal(rows[1][1], "Processed");
+  assert.equal(rows.length, 2);
+});
+
 test("renames the existing worksheet and preserves duplicate protection", () => {
   const previousName = "Digest Bot Group Posts";
   const { rows, workbook } = workbookFixture(previousName, [
@@ -130,10 +151,12 @@ test("the group flow sends formatted digests from Bond Staff News to the origina
   const threadLoop = If_digest_topic.actions.For_each_thread;
   const postLoop = threadLoop.actions.For_each_post;
   const { Get_group_post, Source_sender, If_Bond_digest } = postLoop.actions;
-  const { Format_digest, Claim_post, If_claimed } = If_Bond_digest.actions;
-  const { Create_draft, Send_draft, Record_processed } = If_claimed.actions;
+  const { Claim_post, If_claimed } = If_Bond_digest.actions;
+  const { Format_digest, Create_draft, Send_draft, Record_processed, Record_format_failure } =
+    If_claimed.actions;
 
-  for (const { inputs: { parameters } } of [Format_digest, Claim_post, Record_processed]) {
+  for (const action of [Format_digest, Claim_post, Record_processed, Record_format_failure]) {
+    const { parameters } = action.inputs;
     assert.equal(parameters.source, "@parameters('WorkbookSiteUrl')");
     assert.equal(parameters.drive, "@parameters('WorkbookDriveId')");
     assert.equal(parameters.file, "@parameters('WorkbookId')");
@@ -163,10 +186,29 @@ test("the group flow sends formatted digests from Bond Staff News to the origina
     Format_digest.inputs.parameters["ScriptParameters/sourceAttachments"],
     /Get_group_post.*\['attachments'\]/,
   );
-  assert.deepEqual(Claim_post.runAfter, { Format_digest: ["Succeeded"] });
+  assert.deepEqual(Object.keys(If_Bond_digest.actions), ["Claim_post", "If_claimed"]);
+  assert.deepEqual(Claim_post.runAfter, {});
+  assert.deepEqual(If_claimed.runAfter, { Claim_post: ["Succeeded"] });
   assert.equal(Claim_post.inputs.parameters["ScriptParameters/recordProcessed"], false);
   assert.deepEqual(If_claimed.expression.and[0].equals, ["@body('Claim_post')?['result']", true]);
   assert.deepEqual(Object.keys(If_claimed.else.actions), []);
+  assert.deepEqual(Format_digest.runAfter, {});
+  assert.deepEqual(Format_digest.inputs.retryPolicy, {
+    type: "fixed",
+    interval: "PT5S",
+    count: 1,
+  });
+  assert.deepEqual(Format_digest.limit, { timeout: "PT1M" });
+  assert.deepEqual(Create_draft.runAfter, { Format_digest: ["Succeeded"] });
+  assert.deepEqual(Record_format_failure.runAfter, {
+    Format_digest: ["Failed", "TimedOut"],
+  });
+  assert.deepEqual(Record_format_failure.inputs.host, Claim_post.inputs.host);
+  assert.deepEqual(Record_format_failure.inputs.parameters, {
+    ...Claim_post.inputs.parameters,
+    "ScriptParameters/recordFormatFailed": true,
+  });
+  assert.deepEqual(Record_format_failure.inputs.retryPolicy, { type: "none" });
   assert.equal(Create_draft.inputs.parameters.Uri, "https://graph.microsoft.com/v1.0/me/messages");
   const from = JSON.stringify({ emailAddress: { address: "bondstaffnews@bond.edu.au" } });
   assert.equal(

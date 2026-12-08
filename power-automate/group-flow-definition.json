@@ -173,33 +173,6 @@
                     "Source_sender": ["Succeeded"]
                   },
                   "actions": {
-                    "Format_digest": {
-                      "type": "OpenApiConnection",
-                      "inputs": {
-                        "host": {
-                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_excelonlinebusiness",
-                          "connection": "shared_excelonlinebusiness",
-                          "operationId": "RunScriptProd"
-                        },
-                        "parameters": {
-                          "source": "@parameters('WorkbookSiteUrl')",
-                          "drive": "@parameters('WorkbookDriveId')",
-                          "file": "@parameters('WorkbookId')",
-                          "scriptId": "@parameters('ScriptId')",
-                          "ScriptParameters/sourceHtml": "@coalesce(body('Get_group_post')?['body']?['content'], '')",
-                          "ScriptParameters/sourceAttachments": "@string(coalesce(body('Get_group_post')?['attachments'], json('[]')))",
-                          "ScriptParameters/mailbox": "@outputs('Source_sender')",
-                          "ScriptParameters/brisbaneDate": "@convertTimeZone(utcNow(), 'UTC', 'E. Australia Standard Time', 'yyyy-MM-dd')",
-                          "ScriptParameters/careersWeekday": "@parameters('CareersWeekday')"
-                        }
-                      },
-                      "runAfter": {},
-                      "runtimeConfiguration": {
-                        "secureData": {
-                          "properties": ["inputs", "outputs"]
-                        }
-                      }
-                    },
                     "Claim_post": {
                       "type": "OpenApiConnection",
                       "inputs": {
@@ -220,9 +193,7 @@
                           "type": "none"
                         }
                       },
-                      "runAfter": {
-                        "Format_digest": ["Succeeded"]
-                      },
+                      "runAfter": {},
                       "runtimeConfiguration": {
                         "secureData": {
                           "properties": ["inputs", "outputs"]
@@ -234,7 +205,10 @@
                       "expression": {
                         "and": [
                           {
-                            "equals": ["@body('Claim_post')?['result']", true]
+                            "equals": [
+                              "@body('Claim_post')?['result']",
+                              true
+                            ]
                           }
                         ]
                       },
@@ -242,6 +216,41 @@
                         "Claim_post": ["Succeeded"]
                       },
                       "actions": {
+                        "Format_digest": {
+                          "type": "OpenApiConnection",
+                          "inputs": {
+                            "host": {
+                              "apiId": "/providers/Microsoft.PowerApps/apis/shared_excelonlinebusiness",
+                              "connection": "shared_excelonlinebusiness",
+                              "operationId": "RunScriptProd"
+                            },
+                            "parameters": {
+                              "source": "@parameters('WorkbookSiteUrl')",
+                              "drive": "@parameters('WorkbookDriveId')",
+                              "file": "@parameters('WorkbookId')",
+                              "scriptId": "@parameters('ScriptId')",
+                              "ScriptParameters/sourceHtml": "@coalesce(body('Get_group_post')?['body']?['content'], '')",
+                              "ScriptParameters/sourceAttachments": "@string(coalesce(body('Get_group_post')?['attachments'], json('[]')))",
+                              "ScriptParameters/mailbox": "@outputs('Source_sender')",
+                              "ScriptParameters/brisbaneDate": "@convertTimeZone(utcNow(), 'UTC', 'E. Australia Standard Time', 'yyyy-MM-dd')",
+                              "ScriptParameters/careersWeekday": "@parameters('CareersWeekday')"
+                            },
+                            "retryPolicy": {
+                              "type": "fixed",
+                              "interval": "PT5S",
+                              "count": 1
+                            }
+                          },
+                          "runAfter": {},
+                          "runtimeConfiguration": {
+                            "secureData": {
+                              "properties": ["inputs", "outputs"]
+                            }
+                          },
+                          "limit": {
+                            "timeout": "PT1M"
+                          }
+                        },
                         "Create_draft": {
                           "type": "OpenApiConnection",
                           "inputs": {
@@ -260,7 +269,9 @@
                               "type": "none"
                             }
                           },
-                          "runAfter": {},
+                          "runAfter": {
+                            "Format_digest": ["Succeeded"]
+                          },
                           "runtimeConfiguration": {
                             "secureData": {
                               "properties": ["inputs", "outputs"]
@@ -306,10 +317,43 @@
                               "scriptId": "@parameters('StateScriptId')",
                               "ScriptParameters/postId": "@items('For_each_post')?['id']",
                               "ScriptParameters/recordProcessed": true
+                            },
+                            "retryPolicy": {
+                              "type": "none"
                             }
                           },
                           "runAfter": {
                             "Send_draft": ["Succeeded"]
+                          },
+                          "runtimeConfiguration": {
+                            "secureData": {
+                              "properties": ["inputs", "outputs"]
+                            }
+                          }
+                        },
+                        "Record_format_failure": {
+                          "type": "OpenApiConnection",
+                          "inputs": {
+                            "host": {
+                              "apiId": "/providers/Microsoft.PowerApps/apis/shared_excelonlinebusiness",
+                              "connection": "shared_excelonlinebusiness",
+                              "operationId": "RunScriptProd"
+                            },
+                            "parameters": {
+                              "source": "@parameters('WorkbookSiteUrl')",
+                              "drive": "@parameters('WorkbookDriveId')",
+                              "file": "@parameters('WorkbookId')",
+                              "scriptId": "@parameters('StateScriptId')",
+                              "ScriptParameters/postId": "@items('For_each_post')?['id']",
+                              "ScriptParameters/recordProcessed": false,
+                              "ScriptParameters/recordFormatFailed": true
+                            },
+                            "retryPolicy": {
+                              "type": "none"
+                            }
+                          },
+                          "runAfter": {
+                            "Format_digest": ["Failed", "TimedOut"]
                           },
                           "runtimeConfiguration": {
                             "secureData": {
