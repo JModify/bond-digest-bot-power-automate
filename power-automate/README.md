@@ -1,6 +1,6 @@
 # Staff News in Bond Microsoft 365
 
-Use the [SDC group mailbox setup](group-mailbox.md) to process digests sent to `sdc@groups.bond.edu.au` and return them to the original sender. The steps below cover a personal Bond inbox.
+Use the [Bond Staff News shared mailbox setup](shared-mailbox.md) to process digests sent to `bondstaffnews@bond.edu.au` and return them to the original sender. The steps below cover a personal Bond inbox.
 
 In SharePoint, use **Email a news digest** with any title and send it to your own Bond address. Power Automate looks for a subject such as `Joshua shared "Campus Updates" with you`, formats the digest in an Office Script, and sends the result to the same inbox. Leave the original unread until the flow finishes.
 
