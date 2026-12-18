@@ -1,5 +1,7 @@
 # Send a digest to the SDC Microsoft 365 group
 
+For digests sent directly to **bondstaffnews@bond.edu.au**, use the [shared mailbox guide](shared-mailbox.md). That flow tracks original message IDs and processes eligible messages after they have been opened.
+
 In SharePoint, choose **Email a news digest** with any title and send it to **sdc@groups.bond.edu.au**. The flow watches the group's own mailbox. It reads the original sender from the group post and sends the formatted digest from **bondstaffnews@bond.edu.au** to that sender's `@bond.edu.au` address. Group members can keep inbox copies turned off.
 
 Microsoft exposes a group email trigger and actions for conversations, threads and posts. The supported group actions have no **Mark as read** operation. After Outlook accepts the send, this flow records the source post as **Processed** on the **Digest Bot Log** worksheet in **Digest Bot - Power Automate Script.xlsx**. The group's Outlook read indicator requires a manual action. [Groups Mail connector](https://learn.microsoft.com/en-us/connectors/office365groupsmail/) · [Microsoft Graph group post operations](https://learn.microsoft.com/en-us/graph/api/resources/post)
