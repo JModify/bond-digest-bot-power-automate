@@ -52,6 +52,12 @@
       "metadata": {
         "description": "Excel table ID for DigestBotStatus"
       }
+    },
+    "MessageStateScriptId": {
+      "type": "String",
+      "metadata": {
+        "description": "Script ID for Track Digest Bot Message"
+      }
     }
   },
   "triggers": {
@@ -174,7 +180,7 @@
         },
         "parameters": {
           "Method": "GET",
-          "Uri": "@concat(outputs('Source_message_uri'), '?$select=isRead,from,sender,body,categories')"
+          "Uri": "@concat(outputs('Source_message_uri'), '?$select=from,sender,body,categories')"
         },
         "retryPolicy": {
           "type": "fixed",
@@ -262,7 +268,7 @@
     },
     "Skip_reason": {
       "type": "Compose",
-      "inputs": "@if(equals(body('Get_source')?['isRead'], true), 'Skipped - already read', if(contains(coalesce(body('Get_source')?['categories'], json('[]')), 'Digest Bot Send Started'), 'Skipped - send already attempted', if(or(not(endsWith(outputs('Source_sender'), '@bond.edu.au')), equals(outputs('Source_sender'), toLower(parameters('SharedMailboxAddress')))), 'Skipped - sender outside Bond or shared mailbox', if(not(and(contains(toLower(coalesce(body('Get_source')?['body']?['content'], '')), 'microsoft 365'), contains(toLower(coalesce(body('Get_source')?['body']?['content'], '')), 'bonduni.sharepoint.com'))), 'Skipped - SharePoint markers missing', ''))))",
+      "inputs": "@if( contains(coalesce(body('Get_source')?['categories'], json('[]')), 'Digest Bot Send Started'), 'Skipped - send already attempted', if( or( not(endsWith(outputs('Source_sender'), '@bond.edu.au')), equals(outputs('Source_sender'), toLower(parameters('SharedMailboxAddress'))) ), 'Skipped - sender outside Bond or shared mailbox', if( and( contains(toLower(coalesce(body('Get_source')?['body']?['content'], '')), 'microsoft 365'), contains(toLower(coalesce(body('Get_source')?['body']?['content'], '')), 'bonduni.sharepoint.com') ), '', 'Skipped - SharePoint markers missing' ) ) )",
       "runAfter": {
         "Source_sender": [
           "Succeeded"
@@ -291,9 +297,114 @@
         ]
       },
       "actions": {
+        "Claim_message": {
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_excelonlinebusiness",
+              "connection": "shared_excelonlinebusiness",
+              "operationId": "RunScriptProd"
+            },
+            "parameters": {
+              "source": "@parameters('WorkbookSiteUrl')",
+              "drive": "@parameters('WorkbookDriveId')",
+              "file": "@parameters('WorkbookId')",
+              "scriptId": "@parameters('MessageStateScriptId')",
+              "ScriptParameters/messageId": "@concat('msg:', coalesce(triggerBody()?['id'], triggerBody()?['Id']))",
+              "ScriptParameters/runId": "@workflow()?['run']?['name']",
+              "ScriptParameters/status": "Processing",
+              "ScriptParameters/timeBrisbane": "@convertTimeZone(utcNow(), 'UTC', 'E. Australia Standard Time', 'yyyy-MM-dd HH:mm:ss')"
+            },
+            "retryPolicy": {
+              "type": "none"
+            }
+          },
+          "runAfter": {},
+          "runtimeConfiguration": {
+            "secureData": {
+              "properties": [
+                "inputs",
+                "outputs"
+              ]
+            }
+          }
+        },
+        "If_already_tracked": {
+          "type": "If",
+          "expression": {
+            "equals": [
+              "@equals(body('Claim_message')?['result'], true)",
+              false
+            ]
+          },
+          "runAfter": {
+            "Claim_message": [
+              "Succeeded"
+            ]
+          },
+          "actions": {
+            "Log_already_tracked": {
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_excelonlinebusiness",
+                  "connection": "shared_excelonlinebusiness",
+                  "operationId": "AddRowV2"
+                },
+                "parameters": {
+                  "source": "@parameters('WorkbookSiteUrl')",
+                  "drive": "@parameters('WorkbookDriveId')",
+                  "file": "@parameters('WorkbookId')",
+                  "table": "@parameters('StatusTableId')",
+                  "item/TimeBrisbane": "@convertTimeZone(utcNow(), 'UTC', 'E. Australia Standard Time', 'yyyy-MM-dd HH:mm:ss')",
+                  "item/MessageId": "@concat('msg:', coalesce(triggerBody()?['id'], triggerBody()?['Id']))",
+                  "item/RunId": "@workflow()?['run']?['name']",
+                  "item/Sender": "@concat('From: ', coalesce(triggerBody()?['from'], triggerBody()?['From'], ''))",
+                  "item/Subject": "@concat('Subject: ', coalesce(triggerBody()?['subject'], triggerBody()?['Subject'], ''))",
+                  "item/Status": "Skipped - already tracked"
+                },
+                "retryPolicy": {
+                  "type": "none"
+                }
+              },
+              "runAfter": {},
+              "runtimeConfiguration": {
+                "secureData": {
+                  "properties": [
+                    "inputs",
+                    "outputs"
+                  ]
+                }
+              },
+              "limit": {
+                "timeout": "PT30S"
+              }
+            },
+            "Terminate_duplicate": {
+              "type": "Terminate",
+              "inputs": {
+                "runStatus": "Succeeded"
+              },
+              "runAfter": {
+                "Log_already_tracked": [
+                  "Succeeded",
+                  "Failed",
+                  "TimedOut"
+                ]
+              }
+            }
+          },
+          "else": {
+            "actions": {}
+          }
+        },
         "Process_digest": {
           "type": "Scope",
-          "runAfter": {},
+          "runAfter": {
+            "If_already_tracked": [
+              "Succeeded"
+            ]
+          },
           "actions": {
             "Log_reading_images": {
               "type": "OpenApiConnection",
@@ -720,6 +831,53 @@
             }
           }
         },
+        "Outcome": {
+          "type": "Compose",
+          "inputs": "@if( equals(actions('Send_draft')?['status'], 'Succeeded'), 'Processed', if( contains(createArray('Failed', 'TimedOut'), actions('Send_draft')?['status']), 'Send failed or unconfirmed', if( not(equals(actions('List_attachments')?['status'], 'Succeeded')), 'Attachment read failed', if( not(equals(actions('Format_digest')?['status'], 'Succeeded')), 'Formatting failed', if( not(equals(actions('Create_draft')?['status'], 'Succeeded')), 'Draft creation failed', 'Send protection failed' ) ) ) ) )",
+          "runAfter": {
+            "Process_digest": [
+              "Succeeded",
+              "Failed",
+              "TimedOut"
+            ]
+          }
+        },
+        "Record_current": {
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_excelonlinebusiness",
+              "connection": "shared_excelonlinebusiness",
+              "operationId": "RunScriptProd"
+            },
+            "parameters": {
+              "source": "@parameters('WorkbookSiteUrl')",
+              "drive": "@parameters('WorkbookDriveId')",
+              "file": "@parameters('WorkbookId')",
+              "scriptId": "@parameters('MessageStateScriptId')",
+              "ScriptParameters/messageId": "@concat('msg:', coalesce(triggerBody()?['id'], triggerBody()?['Id']))",
+              "ScriptParameters/runId": "@workflow()?['run']?['name']",
+              "ScriptParameters/status": "@outputs('Outcome')",
+              "ScriptParameters/timeBrisbane": "@convertTimeZone(utcNow(), 'UTC', 'E. Australia Standard Time', 'yyyy-MM-dd HH:mm:ss')"
+            },
+            "retryPolicy": {
+              "type": "none"
+            }
+          },
+          "runAfter": {
+            "Outcome": [
+              "Succeeded"
+            ]
+          },
+          "runtimeConfiguration": {
+            "secureData": {
+              "properties": [
+                "inputs",
+                "outputs"
+              ]
+            }
+          }
+        },
         "Log_outcome": {
           "type": "OpenApiConnection",
           "inputs": {
@@ -738,14 +896,14 @@
               "item/RunId": "@workflow()?['run']?['name']",
               "item/Sender": "@concat('From: ', coalesce(triggerBody()?['from'], triggerBody()?['From'], ''))",
               "item/Subject": "@concat('Subject: ', coalesce(triggerBody()?['subject'], triggerBody()?['Subject'], ''))",
-              "item/Status": "@if(equals(actions('Mark_source_read')?['status'], 'Succeeded'), 'Processed', if(equals(actions('Send_draft')?['status'], 'Succeeded'), 'Sent - mark as read failed', if(contains(createArray('Failed', 'TimedOut'), actions('Send_draft')?['status']), 'Send failed or unconfirmed', if(not(equals(actions('List_attachments')?['status'], 'Succeeded')), 'Attachment read failed', if(not(equals(actions('Format_digest')?['status'], 'Succeeded')), 'Formatting failed', if(not(equals(actions('Create_draft')?['status'], 'Succeeded')), 'Draft creation failed', 'Send protection failed'))))))"
+              "item/Status": "@outputs('Outcome')"
             },
             "retryPolicy": {
               "type": "none"
             }
           },
           "runAfter": {
-            "Process_digest": [
+            "Record_current": [
               "Succeeded",
               "Failed",
               "TimedOut"
